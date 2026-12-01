@@ -65,6 +65,12 @@
     border: 1px solid #b9bcc4; box-shadow: inset 0 -6px 0 #d4d7de; }
   .key.b { height: 62%; z-index: 2; background: linear-gradient(#3a3f4b, #16181e 85%, #0c0d11);
     border: 1px solid #000; box-shadow: inset 0 -5px 0 #2a2e38, 0 3px 4px #0008; }
+  /* With a key set: the key's notes are tinted blue with a blue strip along the bottom, the tonic
+     (home note) a deeper blue. Blue, so pressed keys (green, below) still stand out on top. */
+  .key.w.inkey { background: linear-gradient(#dce8ff, #edf3ff 70%, #d0e0fb); border-color: #8fb0e6; box-shadow: inset 0 -9px 0 #5b8fe0; }
+  .key.w.tonic { background: linear-gradient(#bcd4ff, #d6e5ff 70%, #b3cbf6); border-color: #5b8fe0; box-shadow: inset 0 -14px 0 #2a64c9; }
+  .key.b.inkey { background: linear-gradient(#41609a, #233a63 85%, #182a48); border-color: #0b1220; box-shadow: inset 0 -6px 0 #6d9be8, 0 3px 4px #0008; }
+  .key.b.tonic { background: linear-gradient(#5079c2, #2d4c85 85%, #1f365f); box-shadow: inset 0 -9px 0 #a9c7fa, 0 3px 4px #0008; }
   /* Pressed keys: soft = pale green, hard = deep, glowing green (--v = velocity 0..1) */
   .key.w.down { background: hsl(158 60% calc(90% - var(--v, .7) * 42%));
     box-shadow: inset 0 -2px 0 #2fa67f, 0 0 calc(6px + var(--v, .7) * 22px) #4fd1a599; }
@@ -73,10 +79,10 @@
   .key span { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; color: #3d424d; font-weight: 500;
     pointer-events: none; white-space: nowrap; overflow: hidden; }
   .key span.c { color: #111; font-weight: 700; }
-  /* With a key set: the tonic's name in green, notes outside the key fainter */
-  .key.tonic span { color: #138a63; font-weight: 800; } .key.b.tonic span { color: #6fe3b9; }
-  .key.w.tonic { box-shadow: inset 0 -6px 0 #4fd1a5; }
-  .key.out span { opacity: .45; }
+  /* Key's notes: blue names (the tonic bolder); notes outside the key: faint names */
+  .key.inkey span { color: #1f4fa0; font-weight: 700; } .key.b.inkey span { color: #d6e4ff; }
+  .key.tonic span { color: #0b3a8a; font-weight: 800; } .key.b.tonic span { color: #fff; }
+  .key.out span { opacity: .4; }
   .key.b span { bottom: 8px; font-size: 10px; color: #c9ced8; letter-spacing: -.02em; }
   /* Label stays readable: dark on pale (soft) keys, near-white on deep green (hard) keys */
   .key.down span { color: hsl(158 40% clamp(14%, (var(--v, .7) - .58) * 2000%, 96%)); }
@@ -184,7 +190,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.0.0</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.0.1</span></h1>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
       <button id="disconnect" class="sm" disabled>Disconnect</button>
@@ -543,7 +549,7 @@ function buildKeyboard() {
     const black = [1,3,6,8,10].includes(n % 12);
     const el = document.createElement('div');
     el.className = 'key ' + (black ? 'b' : 'w') + (down.has(n) ? ' down' : '')
-      + (keyInfo ? (n % 12 === keyInfo.tonic ? ' tonic' : keyInfo.pcs.has(n % 12) ? '' : ' out') : '');
+      + (keyInfo ? (n % 12 === keyInfo.tonic ? ' inkey tonic' : keyInfo.pcs.has(n % 12) ? ' inkey' : ' out') : '');
     el.dataset.note = n;
     // Every key is labeled: white keys with name and octave (C's in bold), black keys with the sharp
     if (black) { el.style.left = (wi * w - w * 0.3) + '%'; el.style.width = (w * 0.6) + '%';
@@ -1617,7 +1623,7 @@ function drawRoll() {
     const y = rowY(n);
     if (y + ROW < RULER || y > vh) continue;
     // With a key set, the key's notes get the lighter lanes (the tonic a green-tinted one)
-    const lane = keyInfo ? (n % 12 === keyInfo.tonic ? '#16231f' : keyInfo.pcs.has(n % 12) ? '#181b22' : '#0f1115')
+    const lane = keyInfo ? (n % 12 === keyInfo.tonic ? '#1d2b47' : keyInfo.pcs.has(n % 12) ? '#18202f' : '#0d0f13')
                          : (isBlack(n) ? '#111318' : '#161920');
     g.fillStyle = lane; g.fillRect(GUT, y, vw, ROW);
     if (n % 12 === 0) { g.fillStyle = '#2c3240'; g.fillRect(GUT, y + ROW - 1, vw, 1); }
@@ -1656,7 +1662,9 @@ function drawRoll() {
     const y = rowY(n);
     if (y + ROW < RULER || y > vh) continue;
     if (isBlack(n)) { g.fillStyle = '#22252c'; g.fillRect(0, y, GUT * .6, ROW); }
-    g.fillStyle = n % 12 === 0 ? '#e8eaf0' : '#7d8392';
+    const inKey = keyInfo?.pcs.has(n % 12), tonic = keyInfo?.tonic === n % 12;
+    g.fillStyle = tonic ? '#cfe0ff' : inKey ? '#7fa8ee' : keyInfo ? '#4a4f5c' : n % 12 === 0 ? '#e8eaf0' : '#7d8392';
+    g.font = tonic ? '700 10px system-ui, sans-serif' : '10px system-ui, sans-serif';
     g.fillText(noteName(n), isBlack(n) ? GUT * .62 : 6, y + ROW / 2);
   }
   g.fillStyle = '#1d2129'; g.fillRect(0, 0, vw, RULER);    // time bar: bar numbers, beat numbers
