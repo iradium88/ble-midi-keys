@@ -72,6 +72,10 @@
   .key span { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 12px; color: #3d424d; font-weight: 500;
     pointer-events: none; white-space: nowrap; overflow: hidden; }
   .key span.c { color: #111; font-weight: 700; }
+  /* With a key set: the tonic's name in green, notes outside the key fainter */
+  .key.tonic span { color: #138a63; font-weight: 800; } .key.b.tonic span { color: #6fe3b9; }
+  .key.w.tonic { box-shadow: inset 0 -6px 0 #4fd1a5; }
+  .key.out span { opacity: .45; }
   .key.b span { bottom: 8px; font-size: 10px; color: #c9ced8; letter-spacing: -.02em; }
   /* Label stays readable: dark on pale (soft) keys, near-white on deep green (hard) keys */
   .key.down span { color: hsl(158 40% clamp(14%, (var(--v, .7) - .58) * 2000%, 96%)); }
@@ -196,6 +200,19 @@
       <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span>
         <button id="soundOn" class="sm warn hidden" title="Browsers only allow sound after one click or tap on the page">🔇 Click to turn on sound</button></div>
       <div class="row">
+        <select id="keySel" class="sm" aria-label="Key" title="Key: note names use its sharps or flats, and its notes are marked on the keyboard">
+          <option value="">No key</option>
+          <optgroup label="Major">
+            <option>C</option><option>G</option><option>D</option><option>A</option><option>E</option><option>B</option>
+            <option value="F#">F♯</option><option value="Db">D♭</option><option value="Ab">A♭</option><option value="Eb">E♭</option>
+            <option value="Bb">B♭</option><option>F</option><option value="Gb">G♭</option>
+          </optgroup>
+          <optgroup label="Minor">
+            <option>Am</option><option>Em</option><option>Bm</option><option value="F#m">F♯m</option><option value="C#m">C♯m</option>
+            <option value="G#m">G♯m</option><option value="Ebm">E♭m</option><option value="Bbm">B♭m</option>
+            <option>Fm</option><option>Cm</option><option>Gm</option><option>Dm</option>
+          </optgroup>
+        </select>
         <button id="match" class="sm" aria-label="Match the on-screen keyboard to your keyboard">Match keyboard</button>
         <button id="octDown" class="sm" aria-label="Show one octave lower">◀ Oct</button>
         <button id="octUp" class="sm" aria-label="Show one octave higher">Oct ▶</button>
@@ -431,7 +448,35 @@ function parseBleMidi(bytes, arrival = performance.now()) {
 
 // ---------- MIDI handling ----------
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+// ---------- Key: how notes are spelled ----------
+// With no key, black keys are sharps (C#, D#…). With a key, its scale notes get the key's
+// letters (B♭ in F major, E# in F# major, C♭ in G♭ major), and the other notes use sharps in
+// a sharp key and flats in a flat key. SPELL[pc] = [letter, accidental -1/0/+1].
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+let SPELL = [], keyInfo = null;                        // keyInfo = { name, pcs: Set of scale notes, tonic }
+function setKey(name) {
+  const m = /^([A-G])([#b]?)(m?)$/.exec(name || '');
+  const sharpSpell = pc => LETTER_PC.includes(pc) ? [LETTERS[LETTER_PC.indexOf(pc)], 0] : [LETTERS[LETTER_PC.indexOf(pc - 1)], 1];
+  const flatSpell = pc => LETTER_PC.includes(pc) ? [LETTERS[LETTER_PC.indexOf(pc)], 0] : [LETTERS[LETTER_PC.indexOf((pc + 1) % 12)], -1];
+  if (!m) { keyInfo = null; SPELL = Array.from({ length: 12 }, (_, pc) => sharpSpell(pc)); return; }
+  const li = LETTERS.indexOf(m[1]), tonic = (LETTER_PC[li] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+  const steps = m[3] ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];   // natural minor / major
+  const scale = steps.map((s, i) => {
+    const pc = (tonic + s) % 12, letter = (li + i) % 7;
+    let acc = pc - LETTER_PC[letter]; if (acc > 6) acc -= 12; if (acc < -6) acc += 12;
+    return [pc, LETTERS[letter], acc];
+  });
+  const flats = scale.some(s => s[2] < 0);
+  SPELL = Array.from({ length: 12 }, (_, pc) => flats ? flatSpell(pc) : sharpSpell(pc));
+  scale.forEach(([pc, L, acc]) => { SPELL[pc] = [L, acc]; });
+  keyInfo = { name: name.replace('#', '♯').replace(/b(?=m?$)/, '♭'), pcs: new Set(scale.map(s => s[0])), tonic };
+}
+const ACC = { '-1': '♭', 0: '', 1: '#' };
+const pcName = pc => SPELL[pc][0] + ACC[SPELL[pc][1]];
+// The octave number goes with the letter: C♭4 sounds like B3, E#4 like F4
+function noteName(n) { const [L, a] = SPELL[n % 12]; return L + ACC[a] + (Math.floor((n - a) / 12) - 1); }
+setKey(recall('key') || '');
+$('keySel').value = recall('key') || '';
 let sustain = false;
 
 function handleMidi(msg) {
@@ -496,7 +541,8 @@ function buildKeyboard() {
   for (let n = baseNote; n < baseNote + KEYS; n++) {
     const black = [1,3,6,8,10].includes(n % 12);
     const el = document.createElement('div');
-    el.className = 'key ' + (black ? 'b' : 'w') + (down.has(n) ? ' down' : '');
+    el.className = 'key ' + (black ? 'b' : 'w') + (down.has(n) ? ' down' : '')
+      + (keyInfo ? (n % 12 === keyInfo.tonic ? ' tonic' : keyInfo.pcs.has(n % 12) ? '' : ' out') : '');
     el.dataset.note = n;
     // Every key is labeled: white keys with name and octave (C's in bold), black keys with the sharp
     if (black) { el.style.left = (wi * w - w * 0.3) + '%'; el.style.width = (w * 0.6) + '%';
@@ -953,7 +999,7 @@ const CHORDS = [   // intervals above the root -> name suffix
   [[0, 4, 7, 10], '7'], [[0, 4, 7, 11], 'maj7'], [[0, 3, 7, 10], 'm7'], [[0, 3, 6, 10], 'm7♭5'], [[0, 3, 6, 9], 'dim7'],
   [[0, 4, 7, 9], '6'], [[0, 3, 7, 9], 'm6'], [[0, 4, 7, 2], 'add9'], [[0, 7], '5'],
 ];
-function chordName(notes) {
+function chordName(notes, nm = pcName) {                // nm: how to write a note (key spelling by default)
   const pcs = [...new Set(notes.map(n => n % 12))];
   if (pcs.length < 2) return '';
   const bass = Math.min(...notes) % 12;
@@ -961,7 +1007,7 @@ function chordName(notes) {
     const set = new Set(pcs.map(p => (p - root + 12) % 12));
     for (const [iv, suf] of CHORDS) {
       if (iv.length === set.size && iv.every(i => set.has(i))) {
-        return NAMES[root] + suf + (bass !== root ? '/' + NAMES[bass] : '');
+        return nm(root) + suf + (bass !== root ? '/' + nm(bass) : '');
       }
     }
   }
@@ -975,8 +1021,9 @@ function showHeld() {
   $('mNote').classList.toggle('idle', !notes.length);       // last notes stay visible, dimmed
   const c = chordName(notes);
   if (notes.length) $('chord').textContent = c;
-  // Light up the matching diagram in the chord chart (ignoring which note is in the bass)
-  const plain = c.split('/')[0];
+  // Light up the matching diagram in the chord chart (ignoring which note is in the bass);
+  // the chart's cards are named with plain sharps, whatever the key
+  const plain = chordName(notes, pc => NAMES[pc]).split('/')[0];
   document.querySelectorAll('.chordcard').forEach(el => el.classList.toggle('match', notes.length > 0 && el.dataset.name === plain));
 }
 
@@ -1298,6 +1345,12 @@ updateSoundButton();
 for (const type of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(type, unlockAudio, { capture: true });
 $('soundOn').addEventListener('click', unlockAudio);
 
+$('keySel').addEventListener('change', () => {
+  store('key', $('keySel').value);
+  setKey($('keySel').value);
+  buildKeyboard(); showHeld(); drawRoll(); recShowInfo();
+});
+
 // ---------- Tabs ----------
 function showTab(id) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
@@ -1562,7 +1615,10 @@ function drawRoll() {
   for (let n = rollHi; n >= rollLo; n--) {               // lanes: black-key rows darker, a line under each C
     const y = rowY(n);
     if (y + ROW < RULER || y > vh) continue;
-    g.fillStyle = isBlack(n) ? '#111318' : '#161920'; g.fillRect(GUT, y, vw, ROW);
+    // With a key set, the key's notes get the lighter lanes (the tonic a green-tinted one)
+    const lane = keyInfo ? (n % 12 === keyInfo.tonic ? '#16231f' : keyInfo.pcs.has(n % 12) ? '#181b22' : '#0f1115')
+                         : (isBlack(n) ? '#111318' : '#161920');
+    g.fillStyle = lane; g.fillRect(GUT, y, vw, ROW);
     if (n % 12 === 0) { g.fillStyle = '#2c3240'; g.fillRect(GUT, y + ROW - 1, vw, 1); }
   }
   // Beat grid: bar lines strong, beats medium, and halves/quarters of a beat when zoomed in
