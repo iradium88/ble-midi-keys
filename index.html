@@ -190,7 +190,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.0.1</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.1.0</span></h1>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
       <button id="disconnect" class="sm" disabled>Disconnect</button>
@@ -238,12 +238,22 @@
       </div>
     </div>
     <div class="row sound">
-      <select id="wave" class="sm" aria-label="Synth sound">
-        <option value="piano" selected>Piano</option>
-        <option value="triangle">Triangle</option>
-        <option value="sine">Sine</option>
-        <option value="sawtooth">Saw</option>
-        <option value="square">Square</option>
+      <select id="wave" class="sm" aria-label="Sound">
+        <optgroup label="Recorded instruments">
+          <option value="piano" selected>Piano</option>
+          <option value="organ">Organ</option>
+          <option value="harp">Harp</option>
+          <option value="xylophone">Xylophone</option>
+          <option value="violin">Violin</option>
+          <option value="flute">Flute</option>
+          <option value="horn">French horn</option>
+        </optgroup>
+        <optgroup label="Synth">
+          <option value="epiano">Electric piano</option>
+          <option value="pad">Warm pad</option>
+          <option value="triangle">Triangle</option>
+          <option value="sine">Sine</option>
+        </optgroup>
         <option value="off">Sound off</option>
       </select>
       <label class="ctl">Volume
@@ -361,6 +371,7 @@
     <p class="note">Bluetooth: turn the microKEY Air on in Bluetooth mode, tap Bluetooth, and pick it from the list. Don't pair it in Android's Bluetooth settings first; Chrome connects to it directly.</p>
     <p class="note">USB: plug the keyboard in (on a phone, with a USB OTG adapter), tap USB and allow MIDI access. After that the page picks up the keyboard by itself whenever it's plugged in.</p>
     <p class="note">Piano sound: <a href="https://archive.org/details/SalamanderGrandPianoV3" style="color:inherit">Salamander Grand Piano V3</a> by Alexander Holm, licensed <a href="https://creativecommons.org/licenses/by/3.0/" style="color:inherit">CC BY 3.0</a>. Samples served by the <a href="https://github.com/tambien/Piano" style="color:inherit">Tone.js Piano</a> project.</p>
+    <p class="note">Organ, harp, xylophone, violin, flute and French horn: <a href="https://github.com/sgossner/VSCO-2-CE" style="color:inherit">VSCO 2 Community Edition</a> by Versilian Studios, released as <a href="https://creativecommons.org/publicdomain/zero/1.0/" style="color:inherit">CC0</a> (public domain). Samples served by the <a href="https://github.com/nbrosowsky/tonejs-instruments" style="color:inherit">tonejs-instruments</a> project. The electric piano and pad are synthesized in the page.</p>
   </details>
 <script>
 // ---------- BLE MIDI constants ----------
@@ -650,7 +661,7 @@ function resumeAudio() {
     lfo.connect(lfoGain); lfo.start();
   }
   if (ctx.state === 'suspended') ctx.resume();
-  if ($('wave').value === 'piano') loadPiano();
+  if ($('wave').value === 'piano') loadPiano(); else loadSound($('wave').value);
 }
 const freq = n => 440 * Math.pow(2, (n - 69) / 12);
 function roomImpulse(seconds) {   // decaying stereo noise = simple room reverb
@@ -744,6 +755,142 @@ function pianoVoice(n, vel, when = 0) {   // when: audio-clock start time (0 = n
   src.connect(filter).connect(gain).connect(master);
   src.start(when);
   return { osc: src, gain };
+}
+
+// ---------- More sounds ----------
+// Sampled instruments come from VSCO-2 Community Edition (CC0, public domain), as hosted by
+// the tonejs-instruments project; only the VSCO-2 ones are used, so every sample is free to use.
+// The electric piano (FM synthesis) and the pad are built here from oscillators: no samples.
+// rel = how long a note takes to die away after the key is let go (seconds).
+const SAMPLE_URL = 'https://nbrosowsky.github.io/tonejs-instruments/samples/';
+const SOUNDS = {
+  piano:     { kind: 'piano', rel: 0.5 },
+  epiano:    { kind: 'ep',    rel: 0.4 },
+  // level: loudness, matched by ear-ish measurement to the piano (same note, same velocity)
+  organ:     { kind: 'sample', dir: 'organ', rel: 0.12, fixedVel: true, level: 0.85,
+               files: 'C1 Ds1 Fs1 A1 C2 Ds2 Fs2 A2 C3 Ds3 Fs3 A3 C4 Ds4 Fs4 A4 C5 Ds5 Fs5 A5 C6' },
+  harp:      { kind: 'sample', dir: 'harp', rel: 1.6, level: 0.55,
+               files: 'G1 B1 D2 F2 A2 C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 B5 D6 F6 A6 B6 D7 F7' },
+  xylophone: { kind: 'sample', dir: 'xylophone', rel: 0.9, level: 0.8, files: 'G4 C5 G5 C6 G6 C7 G7 C8' },
+  violin:    { kind: 'sample', dir: 'violin', rel: 0.35, attack: 0.05, level: 0.6,
+               files: 'G3 A3 C4 E4 G4 A4 C5 E5 G5 A5 C6 E6 G6 A6 C7' },
+  flute:     { kind: 'sample', dir: 'flute', rel: 0.25, attack: 0.03, level: 0.75, files: 'C4 E4 A4 C5 E5 A5 C6 E6 A6 C7' },
+  horn:      { kind: 'sample', dir: 'french-horn', rel: 0.3, attack: 0.03, level: 0.45,
+               files: 'A1 C2 Ds2 G2 D3 F3 A3 C4 D5 F5' },
+  pad:       { kind: 'pad',   rel: 1.2 },
+  triangle:  { kind: 'osc',   rel: 0.25 },
+  sine:      { kind: 'osc',   rel: 0.25 },
+};
+const soundOf = () => SOUNDS[$('wave').value] || SOUNDS.triangle;
+const releaseTime = () => soundOf().rel;
+{ const s = recall('sound'); if (s && (SOUNDS[s] || s === 'off')) $('wave').value = s; }   // last sound used
+function fileNote(name) {                               // "Ds4" -> MIDI 63
+  const m = /^([A-G])(s?)(\d)$/.exec(name);
+  return NAMES.indexOf(m[1]) + (m[2] ? 1 : 0) + (+m[3] + 1) * 12;
+}
+async function loadSound(id) {
+  const S = SOUNDS[id];
+  if (!ctx || S?.kind !== 'sample' || S.state) return;
+  S.state = 'loading'; S.bufs = new Map(); S.peaks = new Map();
+  const label = $('wave').querySelector(`[value="${id}"]`), name = label.textContent;
+  const files = S.files.split(' ');
+  let done = 0, bytes = 0;
+  await Promise.all(files.map(async f => {
+    try {
+      const res = await fetch(`${SAMPLE_URL}${S.dir}/${f}.mp3`);
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.arrayBuffer(); bytes += data.byteLength;
+      const buf = await ctx.decodeAudioData(data);
+      S.bufs.set(fileNote(f), buf); S.peaks.set(fileNote(f), bufferPeak(buf));
+    } catch (e) { console.warn(id, 'sample failed', f, e); }
+    label.textContent = `${name} (loading ${Math.round(++done / files.length * 100)}%, ${(bytes / 1e6).toFixed(1)} MB)`;
+  }));
+  S.state = S.bufs.size ? 'ready' : 'failed';
+  label.textContent = S.bufs.size ? name : `${name} (failed to load)`;
+  log(S.bufs.size ? `${name}: ${S.bufs.size} samples (${(bytes / 1e6).toFixed(1)} MB)` : `${name} failed to load; using triangle`);
+}
+function bendAndVibrato(srcs) { srcs.forEach(s => { s.detune.value = bendCents; lfoGain.connect(s.detune); }); }
+function sampleVoice(S, n, vel, when) {
+  let s = null, dist = 1e9;
+  for (const k of S.bufs.keys()) { const d = Math.abs(k - n); if (d < dist) { dist = d; s = k; } }
+  const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  src.buffer = S.bufs.get(s);
+  src.playbackRate.value = Math.pow(2, (n - s) / 12);
+  bendAndVibrato([src]);
+  const v = S.fixedVel ? 0.8 : vel / 127;                 // an organ doesn't get louder when hit harder
+  filter.type = 'lowpass'; filter.frequency.value = S.fixedVel ? 18000 : 2000 + v * v * 16000;
+  const level = (0.3 + 0.7 * v) * S.level / S.peaks.get(s), t = Math.max(when, ctx.currentTime);
+  if (S.attack) { gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(level, t + S.attack); }
+  else gain.gain.value = level;
+  src.connect(filter).connect(gain).connect(master);
+  src.start(when);
+  return { osc: src, gain, srcs: [src] };
+}
+// Electric piano: two FM pairs. The main pair (1:1) gives the warm body, brighter when hit
+// harder and mellowing as the note rings; the second (14:1) adds the short bell-like "tine".
+function epVoice(n, vel, when) {
+  const f = freq(n), v = vel / 127, t = Math.max(when, ctx.currentTime);
+  const out = ctx.createGain(), car = ctx.createOscillator(), mod = ctx.createOscillator(), modAmt = ctx.createGain();
+  const car2 = ctx.createOscillator(), mod2 = ctx.createOscillator(), mod2Amt = ctx.createGain(), tine = ctx.createGain();
+  car.frequency.value = f; mod.frequency.value = f; car2.frequency.value = f; mod2.frequency.value = f * 14;
+  mod.connect(modAmt).connect(car.frequency); mod2.connect(mod2Amt).connect(car2.frequency);
+  modAmt.gain.setValueAtTime(f * (0.6 + 2.6 * v), t); modAmt.gain.setTargetAtTime(f * 0.25, t, 0.5);
+  mod2Amt.gain.setValueAtTime(f * 3 * v, t); mod2Amt.gain.setTargetAtTime(0, t, 0.04);
+  tine.gain.setValueAtTime(0.35 * v, t); tine.gain.setTargetAtTime(0, t, 0.12);
+  car.connect(out); car2.connect(tine).connect(out);
+  const peak = 0.07 + 0.21 * v ** 1.3, ring = Math.max(0.6, 2.2 - (n - 48) / 30);   // low notes ring longer
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(peak, t + 0.004);
+  out.gain.setTargetAtTime(0, t + 0.004, ring);
+  out.connect(master);
+  const srcs = [car, mod, car2, mod2];
+  bendAndVibrato(srcs);
+  srcs.forEach(o => o.start(when));
+  return { osc: car, gain: out, srcs };
+}
+// Warm pad: two slightly detuned saws and a sine an octave down, softened by a filter,
+// fading in slowly and out slowly.
+function padVoice(n, vel, when) {
+  const f = freq(n), v = vel / 127, t = Math.max(when, ctx.currentTime);
+  const out = ctx.createGain(), filter = ctx.createBiquadFilter();
+  const a = ctx.createOscillator(), b = ctx.createOscillator(), sub = ctx.createOscillator(), subAmt = ctx.createGain();
+  a.type = b.type = 'sawtooth'; a.frequency.value = b.frequency.value = f; a.detune.value = -8; b.detune.value = 8;
+  sub.frequency.value = f / 2; subAmt.gain.value = 0.6;
+  filter.type = 'lowpass'; filter.Q.value = 0.5;
+  filter.frequency.setValueAtTime(400, t); filter.frequency.linearRampToValueAtTime(900 + 1800 * v, t + 0.8);
+  a.connect(filter); b.connect(filter); sub.connect(subAmt).connect(filter); filter.connect(out);
+  const peak = 0.09 + 0.16 * v;
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(peak, t + 0.35);
+  out.connect(master);
+  const srcs = [a, b, sub];
+  srcs.forEach(o => { lfoGain.connect(o.detune); o.start(when); });
+  a.detune.value = bendCents - 8; b.detune.value = bendCents + 8; sub.detune.value = bendCents;
+  return { osc: a, gain: out, srcs };
+}
+function oscVoice(type, n, vel, when, dur) {
+  const osc = ctx.createOscillator(), gain = ctx.createGain(), t = Math.max(when, ctx.currentTime), peak = 0.55 * (vel / 127) ** 1.5;
+  osc.type = type; osc.frequency.value = freq(n);
+  bendAndVibrato([osc]);
+  gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(peak, t + 0.008);
+  if (!(dur < 0.45)) gain.gain.exponentialRampToValueAtTime(Math.max(peak * 0.6, 0.0001), t + 0.4);
+  osc.connect(gain).connect(master); osc.start(when);
+  return { osc, gain, srcs: [osc] };
+}
+// One voice of the chosen sound, starting at `when` on the audio clock (0 = now).
+// dur is only known for scheduled playback; live notes pass undefined.
+function makeVoice(n, vel, when = 0, dur) {
+  const id = $('wave').value, S = SOUNDS[id];
+  if (!S) return null;
+  if (S.kind === 'piano' && pianoState === 'ready') return { ...pianoVoice(n, vel, when), srcs: null };
+  if (S.kind === 'sample' && S.state === 'ready') return sampleVoice(S, n, vel, when);
+  if (S.kind === 'ep') return epVoice(n, vel, when);
+  if (S.kind === 'pad') return padVoice(n, vel, when);
+  return oscVoice(S.kind === 'osc' ? id : 'triangle', n, vel, when, dur);   // also the stand-in while samples load
+}
+// Stop every oscillator/sample in a voice at time t, and unhook the vibrato when it's done
+function stopVoiceAt(v, t) {
+  const srcs = v.srcs || [v.osc];
+  srcs.forEach(s => { try { s.stop(t); } catch (e) {} });
+  v.osc.onended = () => srcs.forEach(s => { try { lfoGain.disconnect(s.detune); } catch (e) {} });
 }
 
 // ---------- Played-notes stream ----------
@@ -1046,26 +1193,11 @@ function noteOn(n, vel) {
     const b = $('soundOn'); b.classList.remove('hidden', 'flash'); void b.offsetWidth; b.classList.add('flash');
   }
   $('mVel').textContent = vel; $('bVel').style.width = (vel / 127 * 100) + '%';
-  let wave = $('wave').value;
-  if (!ctx || wave === 'off') return;
+  if (!ctx || $('wave').value === 'off') return;
   if ($('fixedVel').checked) vel = FIXED_VELOCITY;
   stopVoice(n, 0.01);
-  if (wave === 'piano') {
-    if (pianoState === 'ready') { voices.set(n, pianoVoice(n, vel)); return; }
-    wave = 'triangle';                           // samples not ready yet: fall back
-  }
-  const osc = ctx.createOscillator(), gain = ctx.createGain();
-  osc.type = wave;
-  osc.frequency.value = freq(n);
-  osc.detune.value = bendCents;
-  lfoGain.connect(osc.detune);
-  const t = ctx.currentTime, peak = (vel / 127) ** 1.5;
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(peak, t + 0.008);
-  gain.gain.exponentialRampToValueAtTime(Math.max(peak * 0.6, 0.0001), t + 0.4);
-  osc.connect(gain).connect(master);
-  osc.start(t);
-  voices.set(n, { osc, gain });
+  const v = makeVoice(n, vel);
+  if (v) voices.set(n, v);
 }
 function noteOff(n) {
   held.delete(n); down.delete(n);
@@ -1081,17 +1213,15 @@ function stopVoice(n, rel) {
   v.gain.gain.cancelScheduledValues(t);
   v.gain.gain.setValueAtTime(v.gain.gain.value, t);
   v.gain.gain.exponentialRampToValueAtTime(0.0001, t + rel);
-  v.osc.stop(t + rel + 0.05);
-  v.osc.onended = () => { try { lfoGain.disconnect(v.osc.detune); } catch (e) {} };
+  stopVoiceAt(v, t + rel + 0.05);
   voices.delete(n);
 }
-// A piano's damper takes about half a second to stop the string; synth sounds stop faster.
-const releaseTime = () => $('wave').value === 'piano' ? 0.5 : 0.25;
 function releaseSustained() { for (const n of [...voices.keys()]) if (!held.has(n)) stopVoice(n, releaseTime()); }
 function allOff() { for (const n of [...voices.keys()]) stopVoice(n, 0.05); held.clear(); down.clear(); buildKeyboard(); }
 function synthBend(v) {
   bendCents = v / 8192 * 200; // ±2 semitones
-  if (ctx) for (const { osc } of voices.values()) osc.detune.setTargetAtTime(bendCents, ctx.currentTime, 0.01);
+  if (ctx) for (const v of voices.values()) (v.srcs || [v.osc]).forEach((s, i) =>
+    s.detune.setTargetAtTime(bendCents + (v.srcs && $('wave').value === 'pad' ? [-8, 8, 0][i] : 0), ctx.currentTime, 0.01));
 }
 function synthMod(v) { if (lfoGain) lfoGain.gain.setTargetAtTime(v / 127 * 40, ctx.currentTime, 0.02); }
 // ---------- Volume + fixed velocity (remembered per browser) ----------
@@ -1180,8 +1310,9 @@ if (recall('metroVol')) $('metroVol').value = recall('metroVol');
 drawBeatDots();
 
 $('wave').addEventListener('change', () => {
+  store('sound', $('wave').value);
   if ($('wave').value === 'off' && ctx) allOff();
-  if ($('wave').value === 'piano') { resumeAudio(); }
+  resumeAudio();                                       // loads the samples of the chosen sound, if it has any
 });
 
 // ---------- Bluetooth connection ----------
@@ -1472,23 +1603,15 @@ function recFinish() {
 
 // --- Playback (scheduled on the audio clock) ---
 function scheduledVoice(n, vel, when, dur) {
-  const wave = $('wave').value;
-  if (wave === 'off') return null;
+  if ($('wave').value === 'off') return null;
   if ($('fixedVel').checked) vel = FIXED_VELOCITY;
-  let v;
-  if (wave === 'piano' && pianoState === 'ready') v = pianoVoice(n, vel, when);
-  else {
-    const osc = ctx.createOscillator(), gain = ctx.createGain(), peak = (vel / 127) ** 1.5;
-    osc.type = wave === 'piano' ? 'triangle' : wave; osc.frequency.value = freq(n);
-    gain.gain.setValueAtTime(0, when); gain.gain.linearRampToValueAtTime(peak, when + 0.008);
-    if (dur > 0.45) gain.gain.exponentialRampToValueAtTime(Math.max(peak * 0.6, 0.0001), when + 0.4);
-    osc.connect(gain).connect(master); osc.start(when);
-    v = { osc, gain };
-  }
+  const v = makeVoice(n, vel, when, dur);
+  if (!v) return null;
   const off = when + dur, rel = releaseTime();
   v.gain.gain.setTargetAtTime(0, off, rel / 4);          // let go like a key release
-  v.osc.stop(off + rel * 2);
-  v.osc.onended = () => { recPlay.voices.delete(v); try { lfoGain.disconnect(v.osc.detune); } catch (e) {} };
+  stopVoiceAt(v, off + rel * 2);
+  const unhook = v.osc.onended;
+  v.osc.onended = () => { recPlay.voices.delete(v); unhook?.(); };
   return v;
 }
 function flashKey(n, vel, on) {
@@ -1564,7 +1687,7 @@ function recPlayStop() {
   recPlay.vis.forEach(clearTimeout); recPlay.vis = [];
   const now = ctx.currentTime;
   recPlay.voices.forEach(v => {
-    try { v.gain.gain.cancelScheduledValues(now); v.gain.gain.setTargetAtTime(0, now, 0.03); v.osc.stop(now + 0.2); } catch (e) {}
+    try { v.gain.gain.cancelScheduledValues(now); v.gain.gain.setTargetAtTime(0, now, 0.03); stopVoiceAt(v, now + 0.2); } catch (e) {}
   });
   recPlay.voices.clear();
   recNotes.forEach(x => flashKey(x.n, 0, false));
