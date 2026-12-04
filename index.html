@@ -15,8 +15,8 @@
     font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { padding: 12px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 1100px; margin: 0 auto; }
   h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: .01em; }
-  .now span.version { font-size: 12px; color: #8b91a0; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px;
-    font-variant-numeric: tabular-nums; align-self: center; }
+  h1 .version { font-size: 12px; font-weight: 600; color: #c9ced8; border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 8px; margin-left: 6px; vertical-align: 2px; font-variant-numeric: tabular-nums; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row.head { justify-content: space-between; margin-bottom: 8px; }
   button, select { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
@@ -203,7 +203,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys</h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.2.2</span></h1>
     <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
@@ -218,7 +218,7 @@
 
   <section class="card stage">
     <div class="stage-top">
-      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span><span id="version" class="version" title="Version of this page">v1.2.1</span>
+      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span>
         <button id="soundOn" class="sm warn hidden" title="Browsers only allow sound after one click or tap on the page">🔇 Click to turn on sound</button></div>
       <div class="row">
         <select id="keySel" class="sm" aria-label="Key" title="Key: note names use its sharps or flats, and its notes are marked on the keyboard">
