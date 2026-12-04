@@ -205,7 +205,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.2.3</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.2.4</span></h1>
     <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
@@ -659,9 +659,28 @@ $('kbd').addEventListener('pointerdown', e => {
 let ctx = null, master = null, lfo = null, lfoGain = null, bendCents = 0;
 const voices = new Map();      // note -> {osc, gain}
 const held = new Set();        // notes physically held
+// Write the browser's own audio delay to the MIDI log once sound is running. This is only the
+// part inside the browser; Bluetooth headphones add their own delay on top, which no page can see.
+function logAudioDelay() {
+  const report = () => {
+    if (ctx.state !== 'running') return;
+    ctx.removeEventListener?.('statechange', report);
+    setTimeout(() => {
+      const base = (ctx.baseLatency || 0) * 1000, out = (ctx.outputLatency || 0) * 1000;
+      log(`audio delay in the browser: ${(base + out).toFixed(1)} ms (buffer ${base.toFixed(1)} ms` +
+          (out ? ` + output ${out.toFixed(1)} ms)` : ')') + ` at ${ctx.sampleRate} Hz`);
+    }, 1500);                                            // outputLatency is only known once audio has played a moment
+  };
+  ctx.addEventListener?.('statechange', report);
+  report();
+}
 function resumeAudio() {
   if (!ctx) {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // Ask for the smallest audio buffer the browser allows (latencyHint 0), so a key press is
+    // heard as soon as possible; browsers clamp this to the lowest value the device can handle.
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { ctx = new AC({ latencyHint: 0 }); } catch (e) { ctx = new AC({ latencyHint: 'interactive' }); }
+    logAudioDelay();
     // Limiter after the master gain lets the volume go loud without chords clipping
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 20;
