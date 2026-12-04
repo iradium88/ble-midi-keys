@@ -15,7 +15,8 @@
     font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { padding: 12px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 1100px; margin: 0 auto; }
   h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: .01em; }
-  h1 .version { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .now span.version { font-size: 12px; color: #8b91a0; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px;
+    font-variant-numeric: tabular-nums; align-self: center; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row.head { justify-content: space-between; margin-bottom: 8px; }
   button, select { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
@@ -186,11 +187,20 @@
     .now b { font-size: 28px; }
     .key span { font-size: 9px; bottom: 6px; } .key.b span { display: none; }
   }
+  /* Freestyle page (#free): only the keyboard and its sound controls, with a bigger keyboard */
+  .modelink { color: var(--accent); text-decoration: none; font-size: 14px; font-weight: 600; padding: 5px 12px;
+    border: 1px solid #2fa67f; border-radius: 999px; white-space: nowrap; }
+  .modelink:hover { background: #13261f; }
+  body.free .metro, body.free .tabs, body.free .tabpane, body.free details.small { display: none !important; }
+  body.free #kbd { height: clamp(240px, calc(100vh - 260px), 620px); }
+  body.free .now b { font-size: clamp(30px, 5vw, 48px); }
+  body.free .now span.chord { font-size: clamp(22px, 3.6vw, 34px); }
 </style>
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.1.0</span></h1>
+    <h1>MIDI Keys</h1>
+    <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
       <button id="disconnect" class="sm" disabled>Disconnect</button>
@@ -204,7 +214,7 @@
 
   <section class="card stage">
     <div class="stage-top">
-      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span>
+      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span><span id="version" class="version" title="Version of this page">v1.2.0</span>
         <button id="soundOn" class="sm warn hidden" title="Browsers only allow sound after one click or tap on the page">🔇 Click to turn on sound</button></div>
       <div class="row">
         <select id="keySel" class="sm" aria-label="Key" title="Key: note names use its sharps or flats, and its notes are marked on the keyboard">
@@ -1488,6 +1498,21 @@ $('keySel').addEventListener('change', () => {
   setKey($('keySel').value);
   buildKeyboard(); showHeld(); drawRoll(); recShowInfo();
 });
+
+// ---------- Freestyle page ----------
+// The same page at "#free" shows only the keyboard (bigger) and its sound controls.
+// It has its own address, so it can be bookmarked or added to the home screen.
+function applyPageMode() {
+  const free = location.hash === '#free';
+  document.body.classList.toggle('free', free);
+  $('modeLink').href = free ? '#' : '#free';
+  $('modeLink').textContent = free ? '← Full page' : '🎹 Freestyle';
+  $('modeLink').title = free ? 'Back to chords, songs, metronome and recorder' : 'Just the keyboard, bigger, for playing freely';
+  document.title = free ? 'MIDI Keys · Freestyle' : 'MIDI Keys';
+  if (!free) setTimeout(() => drawRoll(), 0);          // the recorder's canvas may need a redraw
+}
+window.addEventListener('hashchange', applyPageMode);
+applyPageMode();
 
 // ---------- Tabs ----------
 function showTab(id) {
