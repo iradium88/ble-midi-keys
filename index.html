@@ -49,12 +49,15 @@
 
   /* The keyboard: the main thing on the page */
   .stage { padding: 14px 14px 12px; background: linear-gradient(#1b1e26, #13151b); }
-  .stage-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .stage-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .now { display: flex; align-items: baseline; gap: 10px; }
   .now b { font-size: 34px; line-height: 1; font-weight: 700; min-width: 2.2ch; font-variant-numeric: tabular-nums; }
   .now span { color: var(--muted); font-size: 13px; }
-  .now { flex-wrap: wrap; min-width: 0; }
-  .now b { font-size: 30px; white-space: nowrap; }
+  /* One line of fixed height, so a chord name appearing never pushes the keyboard down;
+     a long list of held notes is cut off with "…" instead of wrapping */
+  .now { flex-wrap: nowrap; flex: 1 1 240px; min-width: 0; height: 42px; align-items: center; overflow: hidden; }
+  .now b { font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .now > span, .now > button { flex: none; white-space: nowrap; }
   .now b.idle { color: #5f6574; }
   .now span.chord { color: var(--accent); font-size: 22px; font-weight: 700; }
   .now span.chord:empty { display: none; }
@@ -193,6 +196,7 @@
   .modelink:hover { background: #13261f; }
   body.free .metro, body.free .tabs, body.free .tabpane, body.free details.small { display: none !important; }
   body.free #kbd { height: clamp(240px, calc(100vh - 260px), 620px); }
+  body.free .now { height: clamp(42px, 6.4vw, 62px); }
   body.free .now b { font-size: clamp(30px, 5vw, 48px); }
   body.free .now span.chord { font-size: clamp(22px, 3.6vw, 34px); }
 </style>
@@ -214,7 +218,7 @@
 
   <section class="card stage">
     <div class="stage-top">
-      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span><span id="version" class="version" title="Version of this page">v1.2.0</span>
+      <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span><span id="version" class="version" title="Version of this page">v1.2.1</span>
         <button id="soundOn" class="sm warn hidden" title="Browsers only allow sound after one click or tap on the page">🔇 Click to turn on sound</button></div>
       <div class="row">
         <select id="keySel" class="sm" aria-label="Key" title="Key: note names use its sharps or flats, and its notes are marked on the keyboard">
