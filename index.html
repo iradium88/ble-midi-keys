@@ -149,7 +149,7 @@
   .notes { display: block; width: 100%; font: 15px/1.6 ui-monospace, Consolas, monospace; min-height: 90px; height: 130px;
     resize: vertical; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
     padding: 8px 10px; white-space: pre; overflow-wrap: normal; overflow-x: auto; tab-size: 4; }
-  /* Never wrap: R:/L: rows must stay lined up, so long lines scroll sideways instead */
+  /* Never wrap: spaces are pauses, so long lines scroll sideways instead */
   #song { height: 200px; }
   .notes::placeholder { color: #5f6574; }
   #songMsg { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 1.2em; }
@@ -214,7 +214,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.3.1</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.3.2</span></h1>
     <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
@@ -1018,12 +1018,11 @@ $('copyStream').addEventListener('click', async () => {
 });
 
 // ---------- Play pasted notes ----------
-// Reads the same format the stream writes. On a single line: each space = a quarter-second
-// pause, "+" joins a chord, and notes below middle C go to the left hand. A pair of lines
-// starting "R:" and "L:" is read as two aligned rows: notes in the same column play together.
-// Each new line (or phrase) adds a one-second pause. Flats (Eb4, E♭4) work too, and
-// "-" / "–" is a visual "hold" marker that takes no time itself.
-// Markings (they apply from the next note on, in either row):
+// Reads the same format the stream writes: each space = a quarter-second pause and "+" joins
+// notes played together. Each new line (or phrase) adds a one-second pause. Flats (Eb4, E♭4)
+// work too, and "-" / "–" is a visual "hold" marker that takes no time itself. (While playing,
+// notes below middle C keep ringing under the melody; that's only how it sounds, not how it's written.)
+// Markings (they apply from the next note on):
 //   dynamics  pp p mp mf f ff (also ppp, fff)
 //   hairpins  <  (crescendo)  >  (diminuendo), heading to the next dynamic marking
 //   pedal     Ped  (press, or change, the sustain pedal)   *  (lift it)
@@ -1031,7 +1030,6 @@ $('copyStream').addEventListener('click', async () => {
 // the "|" are the wait, instead of the usual one-second pause. Lines starting with "#"
 // are comments, and a line with only markings on it adds no pause.
 const SPLIT_NOTE = 60;
-const LABEL = /^\s*([RLrl]):/;
 const DYN = { ppp: 22, pp: 34, p: 48, mp: 62, mf: 76, f: 94, ff: 108, fff: 120 };
 const isHold = s => /^[-–—|]+$/.test(s);
 function markOf(tok) {
@@ -1068,37 +1066,6 @@ function parseLine(line) {          // one row -> { events: [{ at, R, L, marks }
   }
   return { events, lead, trail: gap, bad, leftover: marks, cont };
 }
-function parseRows(rRow, lRow) {    // two aligned rows -> same shape as parseLine
-  const cols = new Map(), bad = [], markAt = [];
-  let pipeAt = -1;
-  for (const [hand, row] of [['R', rRow], ['L', lRow]]) {
-    const lastTok = [...row.matchAll(/[^\s]+/g)].pop();
-    if (lastTok?.[0] === '|') pipeAt = Math.max(pipeAt, lastTok.index);
-    for (const m of row.matchAll(/[^\s]+/g)) {
-      if (isHold(m[0])) continue;
-      const mk = markOf(m[0]);
-      if (mk) { markAt.push([m.index, mk]); continue; }
-      const notes = m[0].split('+').map(parseNote);
-      if (notes.some(n => n === null)) { bad.push(m[0]); continue; }
-      const c = cols.get(m.index) || { R: [], L: [], end: 0 };
-      c[hand].push(...notes);
-      c.end = Math.max(c.end, m.index + m[0].length);
-      cols.set(m.index, c);
-    }
-  }
-  const starts = [...cols.keys()].sort((a, b) => a - b), events = [];
-  markAt.sort((a, b) => a[0] - b[0]);
-  let t = 0, mi = 0;
-  starts.forEach((s, i) => {
-    if (i) t += Math.max(s - cols.get(starts[i - 1]).end, 1) * SPACE_MS;
-    const marks = [];
-    while (mi < markAt.length && markAt[mi][0] < s) marks.push(markAt[mi++][1]);   // markings written before this column
-    events.push({ at: t, R: cols.get(s).R, L: cols.get(s).L, marks });
-  });
-  const lastEnd = starts.length ? cols.get(starts[starts.length - 1]).end : 0;
-  const cont = pipeAt >= 0 ? Math.max(pipeAt - lastEnd, 1) * SPACE_MS : null;
-  return { events, lead: 0, trail: 0, bad, leftover: markAt.slice(mi).map(m => m[1]), cont };
-}
 // Turn dynamics and hairpins into a loudness for each moment. Without any markings,
 // the melody plays at 84 and the bass at 68, as before.
 function applyDynamics(events) {
@@ -1126,24 +1093,10 @@ function applyDynamics(events) {
 }
 function parseStream(text) {
   const lines = text.split('\n'), events = [], bad = [];
-  const blankLabel = s => s.replace(LABEL, m => ' '.repeat(m.length));   // keeps the columns lined up
   let t = 0, pending = 0, any = false, carry = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (/^\s*#/.test(lines[i])) continue;           // comment line
-    const a = LABEL.exec(lines[i]), b = i + 1 < lines.length ? LABEL.exec(lines[i + 1]) : null;
-    let ph;
-    if (a && b && a[1].toUpperCase() !== b[1].toUpperCase()) {
-      const [r, l] = a[1].toUpperCase() === 'R' ? [lines[i], lines[i + 1]] : [lines[i + 1], lines[i]];
-      ph = parseRows(blankLabel(r), blankLabel(l));
-      i++;
-    } else {
-      ph = parseLine(a ? blankLabel(lines[i]) : lines[i]);
-      if (a) {                                     // a lone "R:" or "L:" line: all notes go to that hand
-        const h = a[1].toUpperCase();
-        ph.lead = 0;                               // the label isn't a pause
-        ph.events.forEach(e => { const all = [...e.R, ...e.L]; e.R = h === 'R' ? all : []; e.L = h === 'L' ? all : []; });
-      }
-    }
+  for (const line of lines) {
+    if (/^\s*#/.test(line)) continue;               // comment line
+    const ph = parseLine(line);
     bad.push(...ph.bad);
     if (ph.events.length) {
       ph.events[0].marks = [...carry, ...ph.events[0].marks]; carry = [];
