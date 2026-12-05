@@ -214,7 +214,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.3.0</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.3.1</span></h1>
     <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
@@ -347,7 +347,7 @@
       </div>
     </div>
     <textarea id="song" class="notes" wrap="off" spellcheck="false" aria-label="Song to play"
-      placeholder="Paste notes here, like:  A4 C5 A4  G4   A3+E4&#10;Spaces = pauses, A3+E4 = together, R:/L: rows = right and left hand, pp…ff = loudness, Ped / * = pedal"></textarea>
+      placeholder="Paste notes here, like:  A4 C5 A4  G4   A3+E4&#10;Spaces = pauses, A3+E4 = together, pp…ff = loudness, Ped / * = pedal"></textarea>
     <div id="songMsg"></div>
   </section>
 
@@ -974,27 +974,14 @@ function stopVoiceAt(v, t) {
 // ---------- Played-notes stream ----------
 // Notes are written as they're played, grouped into phrases (a pause over 2.5 s
 // starts a new phrase). Each pause becomes spaces (one per ~quarter second, up to 8);
-// notes within 50 ms share a column, like a chord. A phrase that uses both hands is
-// written as two aligned rows, "R:" (right hand) on top and "L:" (left hand) below;
-// a one-hand phrase stays on a single line with "+" for chords. Live notes below the
-// C in the middle of the on-screen keyboard count as the left hand.
+// notes within 50 ms are played together and written joined with "+", lowest first
+// (C3+E3+G3). Just the notes on one line: no split into right and left hand.
 const CHORD_MS = 50, SPACE_MS = 250, MAX_SPACES = 8, NEWLINE_MS = 2500, STREAM_MAX = 6000;
 let lastNoteAt = 0, playingBack = false;
-let phrase = null, lastRendered = '';   // phrase = { base: text before it, cols: [{ gap, R: [], L: [] }] }
-const liveHand = n => n < baseNote + 12 ? 'L' : 'R';
-const chordText = notes => notes.map(noteName).join('+');
+let phrase = null, lastRendered = '';   // phrase = { base: text before it, cols: [{ gap, notes: [] }] }
+const chordText = notes => [...notes].sort((a, b) => a - b).map(noteName).join('+');
 function renderPhrase(p) {
-  const line = hand => p.cols.filter(c => c[hand].length)
-    .map((c, i) => (i ? ' '.repeat(c.gap) : '') + chordText(c[hand])).join('');
-  if (!p.cols.some(c => c.L.length)) return line('R');           // right hand only: a plain line
-  if (!p.cols.some(c => c.R.length)) return 'L: ' + line('L');   // left hand only: one labeled line
-  let r = 'R: ', l = 'L: ';
-  p.cols.forEach((c, i) => {
-    if (i) { r += ' '.repeat(c.gap); l += ' '.repeat(c.gap); }
-    const a = chordText(c.R), b = chordText(c.L), w = Math.max(a.length, b.length);
-    r += a.padEnd(w); l += b.padEnd(w);
-  });
-  return r.trimEnd() + '\n' + l.trimEnd();
+  return p.cols.map((c, i) => (i ? ' '.repeat(c.gap) : '') + chordText(c.notes)).join('');
 }
 function streamNote(n) {
   if (playingBack || quietStream) return;        // don't write Play's notes or the Match key presses
@@ -1006,10 +993,9 @@ function streamNote(n) {
     if (base.length > STREAM_MAX) { const cut = base.indexOf('\n', base.length - STREAM_MAX); base = cut >= 0 ? base.slice(cut + 1) : ''; }
     phrase = { base, cols: [] };
   }
-  const hand = liveHand(n), last = phrase.cols[phrase.cols.length - 1];
-  if (last && gap < CHORD_MS) last[hand].push(n);
-  else phrase.cols.push({ gap: Math.min(MAX_SPACES, Math.max(1, Math.round(gap / SPACE_MS))),
-                          R: hand === 'R' ? [n] : [], L: hand === 'L' ? [n] : [] });
+  const last = phrase.cols[phrase.cols.length - 1];
+  if (last && gap < CHORD_MS) last.notes.push(n);
+  else phrase.cols.push({ gap: Math.min(MAX_SPACES, Math.max(1, Math.round(gap / SPACE_MS))), notes: [n] });
   el.value = lastRendered = phrase.base + renderPhrase(phrase);
   el.scrollTop = el.scrollHeight;
 }
