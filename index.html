@@ -93,6 +93,15 @@
   /* Label stays readable: dark on pale (soft) keys, near-white on deep green (hard) keys */
   .key.down span { color: hsl(158 40% clamp(14%, (var(--v, .7) - .58) * 2000%, 96%)); }
   .sound { margin-top: 12px; }
+  /* The chosen scale written out under the keyboard: C – E♭ – F – G♭ – G – B♭ – C */
+  .scale-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; padding: 8px 14px;
+    background: linear-gradient(90deg, #1a0f1a, #201225 60%, #1a0f1a); border: 1px solid #3a2340; border-radius: 10px; }
+  .scale-notes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .scale-notes b { font-size: clamp(22px, 3.4vw, 34px); font-weight: 800; color: #fff; letter-spacing: .01em; }
+  .scale-notes em { font-style: normal; color: #ff3b3b; }
+  .scale-notes i { font-style: normal; font-weight: 800; color: #fff; font-size: clamp(18px, 2.6vw, 26px); opacity: .9; }
+  .scale-name { color: #c9a8d6; font-size: 13px; text-transform: capitalize; margin-left: auto; }
+  #scaleSel:disabled { display: none; }
   /* Match keyboard prompt, shown over the keys */
   .kbd-wrap { position: relative; }
   .match-overlay { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center;
@@ -205,7 +214,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.2.4</span></h1>
+    <h1>MIDI Keys <span id="version" class="version" title="Version of this page">v1.3.0</span></h1>
     <a id="modeLink" class="modelink" href="#free" title="Just the keyboard, bigger, for playing freely">🎹 Freestyle</a>
     <div class="conn">
       <button id="connect" class="primary sm">Bluetooth</button>
@@ -223,17 +232,25 @@
       <div class="now"><b id="mNote" class="idle">–</b><span id="chord" class="chord"></span><span id="range"></span>
         <button id="soundOn" class="sm warn hidden" title="Browsers only allow sound after one click or tap on the page">🔇 Click to turn on sound</button></div>
       <div class="row">
-        <select id="keySel" class="sm" aria-label="Key" title="Key: note names use its sharps or flats, and its notes are marked on the keyboard">
+        <select id="keySel" class="sm" aria-label="Key (root note)" title="Key: the scale's notes are marked on the keyboard, and note names use its sharps or flats">
           <option value="">No key</option>
-          <optgroup label="Major">
-            <option>C</option><option>G</option><option>D</option><option>A</option><option>E</option><option>B</option>
-            <option value="F#">F♯</option><option value="Db">D♭</option><option value="Ab">A♭</option><option value="Eb">E♭</option>
-            <option value="Bb">B♭</option><option>F</option><option value="Gb">G♭</option>
+          <option>C</option><option value="C#">C♯</option><option value="Db">D♭</option><option>D</option>
+          <option value="D#">D♯</option><option value="Eb">E♭</option><option>E</option><option>F</option>
+          <option value="F#">F♯</option><option value="Gb">G♭</option><option>G</option><option value="G#">G♯</option>
+          <option value="Ab">A♭</option><option>A</option><option value="A#">A♯</option><option value="Bb">B♭</option><option>B</option>
+        </select>
+        <select id="scaleSel" class="sm" aria-label="Scale" title="Scale on the key's root note">
+          <optgroup label="Keys">
+            <option value="major">Major</option><option value="minor">Minor</option>
+            <option value="harmonic">Harmonic minor</option><option value="melodic">Melodic minor</option>
           </optgroup>
-          <optgroup label="Minor">
-            <option>Am</option><option>Em</option><option>Bm</option><option value="F#m">F♯m</option><option value="C#m">C♯m</option>
-            <option value="G#m">G♯m</option><option value="Ebm">E♭m</option><option value="Bbm">B♭m</option>
-            <option>Fm</option><option>Cm</option><option>Gm</option><option>Dm</option>
+          <optgroup label="Modes">
+            <option value="dorian">Dorian</option><option value="phrygian">Phrygian</option>
+            <option value="lydian">Lydian</option><option value="mixolydian">Mixolydian</option>
+          </optgroup>
+          <optgroup label="Pentatonic &amp; blues">
+            <option value="majpent">Major pentatonic</option><option value="minpent">Minor pentatonic</option>
+            <option value="blues">Blues</option><option value="majblues">Major blues</option>
           </optgroup>
         </select>
         <button id="match" class="sm" aria-label="Match the on-screen keyboard to your keyboard">Match keyboard</button>
@@ -252,6 +269,11 @@
         <div id="matchErr" class="match-err"></div>
         <button id="matchSkip" class="sm">Skip, use last time's range</button>
       </div>
+    </div>
+    <div id="scaleStrip" class="scale-strip hidden">
+      <span id="scaleNotes" class="scale-notes"></span>
+      <span id="scaleName" class="scale-name"></span>
+      <button id="scalePlay" class="sm" title="Play the scale going up">▶ Hear it</button>
     </div>
     <div class="row sound">
       <select id="wave" class="sm" aria-label="Sound">
@@ -487,30 +509,51 @@ const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 // letters (B♭ in F major, E# in F# major, C♭ in G♭ major), and the other notes use sharps in
 // a sharp key and flats in a flat key. SPELL[pc] = [letter, accidental -1/0/+1].
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
-let SPELL = [], keyInfo = null;                        // keyInfo = { name, pcs: Set of scale notes, tonic }
-function setKey(name) {
-  const m = /^([A-G])([#b]?)(m?)$/.exec(name || '');
+let SPELL = [], keyInfo = null;            // keyInfo = { name, pcs: Set of scale notes, tonic, notes: [pc…] in order }
+// Each scale: [semitones above the root, scale degree]. The degree picks the letter, so C blues
+// is spelled C E♭ F G♭ G B♭ (the flat five is G♭, not F♯) and C major blues has both E♭ and E.
+const SCALES = {
+  major:      { name: 'major',            deg: [[0,1],[2,2],[4,3],[5,4],[7,5],[9,6],[11,7]] },
+  minor:      { name: 'minor',            deg: [[0,1],[2,2],[3,3],[5,4],[7,5],[8,6],[10,7]] },
+  harmonic:   { name: 'harmonic minor',   deg: [[0,1],[2,2],[3,3],[5,4],[7,5],[8,6],[11,7]] },
+  melodic:    { name: 'melodic minor',    deg: [[0,1],[2,2],[3,3],[5,4],[7,5],[9,6],[11,7]] },
+  dorian:     { name: 'Dorian',           deg: [[0,1],[2,2],[3,3],[5,4],[7,5],[9,6],[10,7]] },
+  phrygian:   { name: 'Phrygian',         deg: [[0,1],[1,2],[3,3],[5,4],[7,5],[8,6],[10,7]] },
+  lydian:     { name: 'Lydian',           deg: [[0,1],[2,2],[4,3],[6,4],[7,5],[9,6],[11,7]] },
+  mixolydian: { name: 'Mixolydian',       deg: [[0,1],[2,2],[4,3],[5,4],[7,5],[9,6],[10,7]] },
+  majpent:    { name: 'major pentatonic', deg: [[0,1],[2,2],[4,3],[7,5],[9,6]] },
+  minpent:    { name: 'minor pentatonic', deg: [[0,1],[3,3],[5,4],[7,5],[10,7]] },
+  blues:      { name: 'blues',            deg: [[0,1],[3,3],[5,4],[6,5],[7,5],[10,7]] },
+  majblues:   { name: 'major blues',      deg: [[0,1],[2,2],[3,3],[4,3],[7,5],[9,6]] },
+};
+function setKey(root, scaleId) {
+  const m = /^([A-G])([#b]?)$/.exec(root || ''), S = SCALES[scaleId] || SCALES.major;
   const sharpSpell = pc => LETTER_PC.includes(pc) ? [LETTERS[LETTER_PC.indexOf(pc)], 0] : [LETTERS[LETTER_PC.indexOf(pc - 1)], 1];
   const flatSpell = pc => LETTER_PC.includes(pc) ? [LETTERS[LETTER_PC.indexOf(pc)], 0] : [LETTERS[LETTER_PC.indexOf((pc + 1) % 12)], -1];
   if (!m) { keyInfo = null; SPELL = Array.from({ length: 12 }, (_, pc) => sharpSpell(pc)); return; }
   const li = LETTERS.indexOf(m[1]), tonic = (LETTER_PC[li] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
-  const steps = m[3] ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];   // natural minor / major
-  const scale = steps.map((s, i) => {
-    const pc = (tonic + s) % 12, letter = (li + i) % 7;
+  const scale = S.deg.map(([s, d]) => {
+    const pc = (tonic + s) % 12, letter = (li + d - 1) % 7;
     let acc = pc - LETTER_PC[letter]; if (acc > 6) acc -= 12; if (acc < -6) acc += 12;
     return [pc, LETTERS[letter], acc];
   });
   const flats = scale.some(s => s[2] < 0);
   SPELL = Array.from({ length: 12 }, (_, pc) => flats ? flatSpell(pc) : sharpSpell(pc));
-  scale.forEach(([pc, L, acc]) => { SPELL[pc] = [L, acc]; });
-  keyInfo = { name: name.replace('#', '♯').replace(/b(?=m?$)/, '♭'), pcs: new Set(scale.map(s => s[0])), tonic };
+  // Scale notes get their own letter; a double sharp or flat (rare) falls back to the plain spelling
+  scale.forEach(([pc, L, acc]) => { if (Math.abs(acc) <= 1) SPELL[pc] = [L, acc]; });
+  keyInfo = { name: m[1] + (m[2] === '#' ? '♯' : m[2] === 'b' ? '♭' : '') + ' ' + S.name,
+              pcs: new Set(scale.map(s => s[0])), tonic, notes: scale.map(s => s[0]) };
 }
 const ACC = { '-1': '♭', 0: '', 1: '#' };
 const pcName = pc => SPELL[pc][0] + ACC[SPELL[pc][1]];
 // The octave number goes with the letter: C♭4 sounds like B3, E#4 like F4
 function noteName(n) { const [L, a] = SPELL[n % 12]; return L + ACC[a] + (Math.floor((n - a) / 12) - 1); }
-setKey(recall('key') || '');
-$('keySel').value = recall('key') || '';
+{ // Remembered key and scale (older versions saved one value like "Bb" or "F#m")
+  let root = recall('keyRoot'), scale = recall('scale');
+  if (root === null) { const old = /^([A-G][#b]?)(m?)$/.exec(recall('key') || ''); root = old ? old[1] : ''; scale = old?.[2] ? 'minor' : 'major'; }
+  $('keySel').value = root || ''; $('scaleSel').value = SCALES[scale] ? scale : 'major';
+  setKey($('keySel').value, $('scaleSel').value);
+}
 let sustain = false;
 
 function handleMidi(msg) {
@@ -1518,11 +1561,37 @@ updateSoundButton();
 for (const type of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(type, unlockAudio, { capture: true });
 $('soundOn').addEventListener('click', unlockAudio);
 
-$('keySel').addEventListener('change', () => {
-  store('key', $('keySel').value);
-  setKey($('keySel').value);
-  buildKeyboard(); showHeld(); drawRoll(); recShowInfo();
+function keyChanged() {
+  store('keyRoot', $('keySel').value); store('scale', $('scaleSel').value);
+  setKey($('keySel').value, $('scaleSel').value);
+  buildKeyboard(); showHeld(); drawRoll(); recShowInfo(); showScaleStrip();
+}
+$('keySel').addEventListener('change', keyChanged);
+$('scaleSel').addEventListener('change', keyChanged);
+// The scale's notes written out under the keyboard, root to root (the top root in red),
+// with a button to hear it going up
+function showScaleStrip() {
+  const strip = $('scaleStrip');
+  $('scaleSel').disabled = !keyInfo;
+  strip.classList.toggle('hidden', !keyInfo);
+  if (!keyInfo) return;
+  const names = keyInfo.notes.map(pcName);
+  $('scaleNotes').innerHTML = [...names, `<em>${names[0]}</em>`].map(s => `<b>${s}</b>`).join('<i>–</i>');
+  $('scaleName').textContent = keyInfo.name;
+}
+$('scalePlay').addEventListener('click', () => {
+  if (!keyInfo) return;
+  unlockAudio();
+  // From the root nearest the middle of the on-screen keyboard, up one octave
+  let root = baseNote + ((keyInfo.tonic - baseNote % 12 + 12) % 12);
+  if (root + 12 > baseNote + KEYS - 1 && root - 12 >= baseNote) root -= 12;
+  const steps = [...keyInfo.notes.map(pc => (pc - keyInfo.tonic + 12) % 12), 12];
+  steps.forEach((s, i) => {
+    setTimeout(() => { quietStream = true; keepRange = true; noteOn(root + s, 85); quietStream = false; keepRange = false; }, i * 320);
+    setTimeout(() => noteOff(root + s), i * 320 + 300);
+  });
 });
+showScaleStrip();
 
 // ---------- Freestyle page ----------
 // The same page at "#free" shows only the keyboard (bigger) and its sound controls.
